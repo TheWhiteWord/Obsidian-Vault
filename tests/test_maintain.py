@@ -528,20 +528,21 @@ class TestAutoAssign:
         # Every created issue carries an assignee — none left null.
         assert all(i["assignee"] for i in open_issues), \
             [(i["key"], i["assignee"]) for i in open_issues]
-        # The system-domain finding routes to the default owner.
+        # The system-domain finding routes to the system domain's owner.
         sys_issue = next(i for i in open_issues
                         if i["target"] == "SYSTEM/HANDBOOK/broken.md")
-        assert sys_issue["assignee"] == "default"
+        assert sys_issue["assignee"] == "system"
 
     def test_distribute_routes_work_domain_to_its_owner(self, vault_with_roles,
                                                         roles):
-        # Creative domain owns work/creative/** via write glob.
-        write_note(vault_with_roles, "creative", roles,
-                   path="WORK/CREATIVE/notes/orphan.md",
+        # The CREATIVE domain is tww's write glob; findings under it route
+        # to tww.
+        write_note(vault_with_roles, "tww", roles,
+                   path="CREATIVE/PHILOSOPHY/orphan.md",
                    frontmatter=_fm())
         # An orphan has no links — give it a hub neighbour so it is detected.
-        write_note(vault_with_roles, "creative", roles,
-                   path="WORK/CREATIVE/notes/hub.md",
+        write_note(vault_with_roles, "tww", roles,
+                   path="CREATIVE/PHILOSOPHY/hub.md",
                    frontmatter=_fm(), body="[[orphan]]")
 
         out = maintain.run_maintenance(vault_with_roles, "vault_manager", roles,
@@ -550,9 +551,9 @@ class TestAutoAssign:
 
         open_issues = issues.list_issues(vault_with_roles, state="open")
         creative_issues = [i for i in open_issues
-                           if i["target"].startswith("WORK/CREATIVE/")]
+                           if i["target"].startswith("CREATIVE/PHILOSOPHY/")]
         assert creative_issues
-        assert all(i["assignee"] == "creative" for i in creative_issues)
+        assert all(i["assignee"] == "tww" for i in creative_issues)
 
     def test_distribute_ownerless_path_stays_unassigned(self, vault_with_roles,
                                                          roles):
