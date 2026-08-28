@@ -1,7 +1,7 @@
 # Design note — optimize suggestions and the reprise problem
 
 Date: 2026-08-15
-Raised by: user (system owner) · status: open decision, not yet engine-changed
+Raised by: user (system owner) · status: implemented (Resolution 2026-08-15 + Lever 1 addendum 2026-08-28)
 
 ## The observation
 
@@ -71,27 +71,75 @@ standing rule automatically.
 ## Resolution (2026-08-15) — IMPLEMENTED
 
 The fix shipped as a deterministic, visible rule in `vault/maintain.py`
-(`_project_unit` + `_pervasive_tags`, used by the `missed_connection` branch of
-`run_suggestions`):
+(`_project_unit` + `_pervasive_tags`, and — added 2026-08-28 — `_folder_pervasive` +
+`_lca_folder` for nearest-common-ancestor pervasiveness, used by the
+`missed_connection` branch of `run_suggestions`):
 
 - **Comparison universe:** notes within the same top-level tree (original
   behaviour) — so genuine resonance ACROSS projects (e.g. a theme tag shared by
   two different stories) still surfaces. This directly answers the owner's
   "is finding new connections an overreach" concern: cross-note resonance is
   preserved, only the boilerplate is dropped.
-- **Noise filter:** a shared tag is dropped only when it is pervasive *within
-  both notes' own project unit* — i.e. a project/section label every note in
-  that project wears (e.g. `tv-series` on 24/24 TV-Series notes). Deterministic
-  thresholds (`MISSING_CONNECTION_PERVASIVE_RATIO = 0.20`,
-  `MISSING_CONNECTION_PERVASIVE_MIN = 2`), **not learned** — a fixed, testable
-  rule, so it cannot go stale and silently suppress real optimization the way
-  an auto-learned standing rule would.
+- **Noise filter:** a shared tag is dropped when it is pervasive *within both
+  notes' own project unit **or** within the nearest-common-ancestor folder they
+  share* (the NCA check was added 2026-08-28 — see Lever 1 addendum below). The
+  project-unit check catches a label every note in a project wears (e.g.
+  `tv-series` on 24/24 TV-Series notes); the NCA check catches a label universal
+  *within a subfolder* but rare across the whole unit (e.g. `decisions`/
+  `maintenance` on every note in `system/decisions`, which the coarse `system`
+  unit never flagged). Deterministic thresholds (`MISSING_CONNECTION_PERVASIVE_RATIO
+  = 0.20`, `MISSING_CONNECTION_PERVASIVE_MIN = 2` for the unit check; the NCA
+  check uses strict majority — a tag worn by >½ the folder's notes — so small
+  subfolders do not mis-read every shared tag as structural), **not learned** —
+  a fixed, testable rule, so it cannot go stale and silently suppress real
+  optimization the way an auto-learned standing rule would.
 - **Result on the live vault:** `missed_connection` suggestions fell from ~52
   across the two subtrees to **6** total — TV Series 22→0, short stories
   30→3, prova 24→0. The 6 survivors are specific content resonances (a `comfyui`
   handbook cluster; `01-territory` record notes sharing specific tags with
   sibling stories), none are project/section boilerplate. Regressed-guarded by
-  `tests/test_missed_connection.py` (500 tests pass suite-wide).
+  530 tests pass suite-wide as of 2026-08-28; `tests/test_missed_connection.py`
+  holds the `missed_connection` + NCA regression guards.
+
+## Lever 1 — nearest-common-ancestor pervasiveness (2026-08-28) — IMPLEMENTED
+
+The 2026-08-15 fix only knew the coarse *project unit* (`_project_unit`
+collapses all of `system/**` into one 72-note unit). A section label universal
+*within a subfolder* but rare across the whole unit — e.g. `decisions` /
+`maintenance` on every note in `system/decisions` — therefore never tripped the
+unit threshold, so the rule kept firing on every sibling pair there. In one
+`optimize` sweep that produced 4/5 section-label `missed_connection` suggestions
+that were boilerplate, not real connection prompts.
+
+**Fix.** Added `_folder_pervasive(notes, ratio, minimum)` and `_lca_folder(a, b)`
+to `vault/maintain.py`. The `missed_connection` branch now drops a shared tag
+when it is pervasive in the pair's project unit **OR** in their
+nearest-common-ancestor folder. `_folder_pervasive` builds the pervasive-tag set
+for every folder prefix; `_lca_folder` returns the folder the two notes actually
+share.
+
+**Threshold choice — strict majority, not the unit rule.** The NCA folder uses
+`worn by >½ the folder's notes`, deliberately *not* the unit rule's
+`max(MISSING_CONNECTION_PERVASIVE_MIN, ratio)`. With `MIN = 2`, any tag two notes
+share in a small subfolder looks structural and would silently eat specific
+cross-subfolder themes (the exact resonance the 2026-08-15 fix was built to
+keep). Strict majority separates section labels (universal within the subfolder)
+from a specific motif shared by only some notes. Verified: in a degenerate
+2-note-only NCA folder any shared tag is still dropped — inherent to frequency
+filtering, and why the regression fixtures use ≥4-note folders; the live vault's
+subfolders are large enough that this does not bite.
+
+**Result on the live vault.** The 4 section-label boilerplate pairs
+(`system/decisions/2026-08-15-auto-assign-sweep.md` ↔
+`…/2026-08-23-system-tags-vocabulary.md`; the `comfyui`/`image-generation`
+subfolder clusters) are no longer raised, while specific-theme pairs
+(`work/creative/projects/short stories/the tenth line/records/00-brief.md` ↔
+`…/the tenth line.md`; `sage-attention-with-4step-turbo-lora.md` ↔
+`h3-sage-turbo-test.md`) still surface. Full suite: 530 passed, no regressions.
+
+**Consistency.** Deterministic and fixed-threshold, same "fix weak heuristics,
+don't learn rules" stance as the original note — no auto-learned standing rule,
+no per-scope `exempt`.
 
 ## Declined propositions are permanently recorded (2026-08-15) — IMPLEMENTED
 

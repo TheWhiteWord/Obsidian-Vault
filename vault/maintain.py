@@ -605,6 +605,66 @@ def _pervasive_tags(
     return {tag for tag, n in counts.items() if n >= threshold}
 
 
+def _folder_pervasive(
+    notes: Iterable[Note], ratio: float, minimum: int
+) -> Dict[str, Set[str]]:
+    """Pervasive-tag set for every folder prefix, for ``missed_connection``.
+
+    ``_pervasive_tags`` only knows the coarse *project unit* a note belongs
+    to (``_project_unit`` collapses all of ``system/**`` into one 72-note
+    unit). A section label that is universal *within a subfolder* but rare
+    across the whole unit -- e.g. ``decisions`` on every note in
+    ``system/decisions`` -- therefore never trips the unit threshold and the
+    rule keeps firing on every sibling pair in that subfolder.
+
+    This builds the same pervasive-tag set per folder prefix (nearest-common-
+    ancestor granularity), so a candidate pair can also drop tags that are
+    structural *at the folder they actually share*.
+
+    The folder rule is **strict majority** (a tag worn by more than half the
+    folder's notes), NOT the unit rule's ``max(minimum, ratio)``. The
+    absolute ``minimum`` floor is deliberately dropped here: in a small
+    subfolder any tag two notes share hits ``minimum = 2`` and would be
+    mis-read as structural, which would eat genuine specific-theme resonance
+    (e.g. two sibling notes each tagged with a story's specific motif). A
+    strict majority keeps section labels (universal within the folder) while
+    letting a motif shared by only some notes survive. Deterministic, no
+    learning. See docs/design/optimize-suggestions-reprise.md (Lever-1
+    addendum).
+    """
+    folder_tags: Dict[str, Dict[str, int]] = {}
+    for note in notes:
+        parts = note.path.split("/")
+        for i in range(1, len(parts)):  # skip the top-level (whole vault)
+            fol = "/".join(parts[:i])
+            for tag in note.tags:
+                folder_tags.setdefault(fol, {}).setdefault(tag, 0)
+                folder_tags[fol][tag] += 1
+    out: Dict[str, Set[str]] = {}
+    for fol, counts in folder_tags.items():
+        total = sum(
+            1 for n in notes
+            if n.path == fol or n.path.startswith(fol + "/")
+        )
+        if total == 0:
+            continue
+        # strict majority within the folder (worn by > half its notes)
+        out[fol] = {t for t, n in counts.items() if n * 2 > total}
+    return out
+
+
+def _lca_folder(a: str, b: str) -> str:
+    """Nearest-common-ancestor folder of two vault-relative paths."""
+    pa, pb = a.split("/"), b.split("/")
+    common: List[str] = []
+    for x, y in zip(pa, pb):
+        if x == y:
+            common.append(x)
+        else:
+            break
+    return "/".join(common)
+
+
 def run_suggestions(
     vault_root: Path,
     agent: str,
@@ -637,8 +697,9 @@ def run_suggestions(
 
     # Missed connections: within one top-level tree, share >= 2 *content*
     # tags, no link either way. A shared tag is treated as structural noise
-    # (and dropped) only when it is pervasive within BOTH notes' own project
-    # units -- i.e. a project/section label every note in that project wears,
+    # (and dropped) when it is pervasive within the notes' own project unit
+    # OR within the nearest-common-ancestor folder the pair actually shares
+    # (Lever 1): i.e. a project/section label every note in that scope wears,
     # not a content-resonance signal. Comparison stays within the top-level
     # tree so genuine resonance ACROSS projects (e.g. a theme tag shared by
     # two different stories) still surfaces.
@@ -658,6 +719,12 @@ def run_suggestions(
         pervasive_by_unit[unit] = _pervasive_tags(
             group, MISSING_CONNECTION_PERVASIVE_RATIO,
             MISSING_CONNECTION_PERVASIVE_MIN)
+    # Per-folder pervasiveness (NCA granularity) -- Lever 1. A pair drops a
+    # shared tag when it is structural at the folder the two notes actually
+    # share, even if the coarse project unit does not flag it.
+    pervasive_by_folder = _folder_pervasive(
+        notes, MISSING_CONNECTION_PERVASIVE_RATIO,
+        MISSING_CONNECTION_PERVASIVE_MIN)
     by_tree: Dict[str, List[Note]] = {}
     for note in notes:
         tree = note.path.split("/")[0] if "/" in note.path else "."
@@ -669,7 +736,9 @@ def run_suggestions(
                     continue  # owner declined this pair before; don't re-propose
                 pa = pervasive_by_unit.get(_project_unit(a.path), set())
                 pb = pervasive_by_unit.get(_project_unit(b.path), set())
-                shared = (set(a.tags) & set(b.tags)) - pa - pb
+                pn = pervasive_by_folder.get(_lca_folder(a.path, b.path), set())
+                # Structural at the pair's unit OR at the folder they share.
+                shared = (set(a.tags) & set(b.tags)) - pa - pb - pn
                 if len(shared) < 2:
                     continue
                 if b.path in g.neighbors(a.path):

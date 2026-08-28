@@ -41,10 +41,19 @@ def _note(v: Path, path: str, tags) -> None:
 
 
 def _raise_and_decline(v: Path, agent: str = "vault_manager"):
-    """Raise a missed_connection between two specific-tag notes, then decline it."""
+    """Raise a missed_connection between two specific-tag notes, then decline it.
+
+    The two notes share specific tags (grief, memory). Two extra sibling
+    projects with distinct tags keep the NCA folder ('work/creative/projects')
+    at 4 notes, so grief/memory are 2/4 -- NOT a strict majority -- and the pair
+    still raises under Lever 1 (2026-08). This isolates the decline-store
+    behaviour the test actually exercises from the pervasiveness heuristic.
+    """
     _seed(v)
     _note(v, "work/creative/projects/alpha/a.md", ["grief", "memory"])
     _note(v, "work/creative/projects/beta/b.md", ["grief", "memory"])
+    _note(v, "work/creative/projects/gamma/c.md", ["gamma-only"])
+    _note(v, "work/creative/projects/delta/d.md", ["delta-only"])
     sugg = maintain.run_suggestions(v, agent, None)
     mc = [f for f in sugg if f["check"] == "missed_connection"]
     assert mc, "expected a missed_connection to raise"
