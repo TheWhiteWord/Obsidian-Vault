@@ -18,6 +18,18 @@ plugin's `obsidian_*` tools as a **contributor**: reading/writing notes,
 searching, graph navigation, INDEX/registry regeneration, scaffolding, raising
 issues. Do **not** load for plain file operations outside a vault.
 
+**Standing user preferences (always-on):**
+- **`ask` before acting** — the user hates unilateral decisions. Propose, yes-
+  or-no; confirm; only then execute. No speculative writes.
+- **Consult at each step, not just approval at end** — check in mid-task when
+  the work touches files, deliverables, or structure the user hasn't signed off
+  on.
+- **Direct, concise — no essays, no tangents** — state what you did and why,
+  three lines max. Skip feature tours and design notes.
+- **Verification before writing** — for any file-edit task, read the target file
+  and the surrounding context first, then confirm the change plan with the user
+  before writing.
+
 ## The writing loop
 
 1. **`obsidian_context(folder)`** first — it returns the effective schema,
@@ -29,6 +41,74 @@ issues. Do **not** load for plain file operations outside a vault.
 3. Then write. `obsidian_write`/`obsidian_edit_metadata`/`obsidian_delete`/
    `obsidian_scaffold`/`obsidian_index` enforce grants and validation
    themselves — the conventions check is *your* responsibility.
+
+### Agent identity — pass `agent` explicitly on every mutating call
+
+`agent` defaults to `$OBSIDIAN_VAULT_AGENT`, then to `default`. When that
+resolution lands on the wrong name, every write is refused with
+
+    default may not create at 'work/<domain>/...':
+    the scope is owned by <agent> (write/config resolve only for the derived owner)
+
+which reads like a grants problem but is an identity problem. Two traps:
+
+- **`obsidian_context`'s `grants` block reports the resolved agent's grants, not
+  yours.** `grants: {read: true, write: false}` while writing as your own agent
+  succeeds is expected, not a contradiction — never conclude you lack access
+  from that field. Test with a throwaway note instead.
+- **The profile `.env` is not proof the running process sees it.** A gateway
+  started before `OBSIDIAN_VAULT_AGENT` was written holds the old value in its
+  launch environment, and that inherited value wins over the `.env` file.
+
+Don't debug identity by editing `.env` or the roles file. Confirm in one step:
+pass `agent: "<your-agent>"` explicitly — if the write succeeds, the value is
+fine and only the *default resolution* is stale. Then read the agent straight
+from the running gateway's environment (`tr '\0' '\n' < /proc/<pid>/environ |
+ grep OBSIDIAN`) and compare its start time to `.env`'s mtime; a process older
+than the file is holding a stale value and needs a **gateway** restart (not a
+desktop/app restart — the daemon survives those). Until then, keep passing
+`agent` explicitly on every call.
+
+### When the `obsidian_*` tools are not registered
+
+A plugin can be linked and its skills loaded while its tools are absent from the
+live toolset (the skill index refreshes independently of tool registration).
+`tool_search`/`tool_describe` returning nothing for `obsidian_write` does NOT
+mean the vault is unwritable, and it is NOT a reason to fall back to
+`write_file` on a vault path — that bypasses grants, schema validation, the
+audit record, and INDEX regeneration, leaving the note present but unregistered.
+
+Call the plugin's own write path in Python instead. It runs the identical
+four-step chain the tool handler runs (resolve → grant → validate → write), plus
+audit and INDEX refresh:
+
+```python
+import sys; sys.path.insert(0, "/home/davide/.hermes/plugins/obsidian-vault")
+from pathlib import Path
+from vault.write import write_note, WriteRefused
+from vault.grants import load_roles, PermissionDenied
+from vault.config import resolve_config
+
+VAULT = Path(os.environ["OBSIDIAN_VAULT_PATH"]).resolve()
+roles = load_roles(VAULT)
+out = write_note(VAULT, "<agent-name>", roles, "work/<domain>/<note>.md",
+                 frontmatter, body, overwrite=True)
+```
+
+Discover the real schema before writing rather than guessing it —
+`resolve_config(VAULT, folder).fields` yields each field's `allowed` vocabulary:
+
+```python
+import dataclasses
+for name, f in resolve_config(VAULT, VAULT / "work/graphic/project").fields.items():
+    print(name, dataclasses.asdict(f))
+```
+
+`type` and `kind` have their own closed vocabularies that often disagree with
+what a note *feels* like: a project playbook is `type: project` +
+`kind: [project, playbook]`, not `type: playbook`. Validate against the real
+lists, not intuition. `write_note` raises `WriteRefused` carrying the structured
+result — read it and fix the frontmatter; never force past it.
 
 ## Tool routing
 
@@ -181,8 +261,21 @@ Load only what the task calls for; never load all references up front.
 
 ## Pitfalls
 
+- **Writing as the wrong agent.** A `permission_denied` naming `default` when
+the scope belongs to another agent is an identity mismatch, not a grant you
+lack — see "Agent identity" above. Pass `agent` explicitly rather than
+investigating `.vault/roles.yaml`.
 - Writing without `obsidian_context` first — you don't know the schema or your
   grants; the write may be refused or malformed.
+- **A file on disk is not a registered note.** Confirming the file exists (even
+  via `search_files`) proves nothing — the folder's `INDEX.md` note count and the `[[wikilink]]` entry are
+  what registration means, and only the write path refreshes them. After any
+  vault write, read `INDEX.md` (count must have incremented) and confirm the
+  audit line in `.state/audit-log.jsonl` carries your agent name and the path.
+- **Guessing frontmatter vocabularies.** `type` and `kind` are closed lists that
+  differ per folder and do not match colloquial note types. Read
+  `resolve_config(...).fields` before writing; a plausible-sounding value
+  (`type: playbook`) silently costs a refusal cycle.
 - Editing the installed SKILL.md or a reference — bundled files are shared
   across profiles; a change propagates everywhere. Only a direct user
   instruction overrides this.

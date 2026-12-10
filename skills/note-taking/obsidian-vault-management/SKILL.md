@@ -127,3 +127,25 @@ Load only what the task calls for; never load all references up front.
 - Running the sweep with `dry_run` or `distribute: false` and forgetting the
   findings — they are the triage input.
 - Treating suggestions as auto-fixable — they are never auto-applied.
+- The `dangling` check resolves only bare wikilinks (same-folder / by-title):
+  any path-qualified link (contains `/`) — relative `[[../comfyui/00-overview]]`
+  or absolute `[[system/INDEX]]` — is mis-flagged even when the target file
+  exists. Before routing a dangling finding, verify the target exists; if it
+  does, decline it as an engine false positive — do not route to an owner.
+- `obsidian_maintain distribute: true` dedupes by key — repeat runs report
+  `skipped` (not `created`) for already-open findings; triage them anyway.
+- Cron runs where the tool context ignores the profile `.env` —
+  `OBSIDIAN_VAULT_AGENT` falls back to the global `default`, so every
+  `obsidian_*` call runs as the wrong agent: grants mis-resolve, the audit
+  trail mis-attributes, and `auto_resolve`'s `raised_by == agent` filter
+  skips the manager's own records (stale suggestions never auto-decline).
+  Pass `agent` explicitly on every call; verify with `obsidian_context` —
+  grants showing `meta: false` means you are running as someone else.
+- A domain-owned `.vault/config.yaml` — the manager's `config` grant does
+  NOT cover it (resolve-only for the derived owner, D-5); a scope exemption
+  inside a domain is a ledger request to that domain's owner, not a
+  self-serve edit.
+- Suggestion-TTL enforcement is per-raiser: if sweeps ran as agent X, only
+  X-raised suggestions get the 14-day auto-decline — check for suggestions
+  past TTL from other raisers and close them manually (decline only
+  partner-bearing ones; exempt-class ones go to the owner).
