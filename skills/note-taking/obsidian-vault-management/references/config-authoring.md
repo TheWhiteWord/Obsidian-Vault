@@ -132,6 +132,14 @@ defaults:
   kind: [reference]
 ```
 
+**Identical in every domain — and not optional.** Every `work/<domain>/knowledge/`
+folder carries this exact config, whether the standard preset shipped it
+(`creative`, `coding`) or growth created it later: `bind --domain
+<domain>/knowledge` writes it for you. Never scaffold a bare knowledge folder
+(a plain folder inherits only its domain's vocabulary) and never let one drift
+into a domain stub — that silently drops `type: knowledge`, `source`,
+`retrieved` and `confidence` for that domain's knowledge notes.
+
 ## 7. Field patterns per domain type
 
 Common starter shapes to seed a suggestion (adapt, never copy blindly):

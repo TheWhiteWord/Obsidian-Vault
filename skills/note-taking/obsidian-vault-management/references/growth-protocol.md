@@ -65,6 +65,14 @@ owner ⇒ content — use `obsidian_scaffold`), and an ownership glob another
 agent already holds is refused as well — which keeps `work/*/knowledge/**`
 the researcher's alone.
 
+A `*/knowledge` subdomain is the one folder that never gets the minimal
+stub: the KNOWLEDGE schema is identical in every domain (the inheritance
+proving case), so the bind writes the same config the standard preset ships
+for `creative/knowledge` and `coding/knowledge` — `type: knowledge` only,
+`source`/`retrieved` required, `confidence` a controlled vocabulary. Create
+knowledge folders through the bind (or with `--config`), never by hand
+editing a copy per domain.
+
 ### The profile's identity prose — your drafting step
 
 A bind attaches a **block-only soul** by default (the managed `## Vault`

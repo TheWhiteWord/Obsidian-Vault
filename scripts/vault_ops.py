@@ -1207,6 +1207,15 @@ DOMAIN_CONFIGS = [
     "work/coding/knowledge/.vault/config.yaml",
 ]
 
+#: The one folder name whose config is not domain policy: the KNOWLEDGE schema
+#: is identical in every domain (§3.3/§3.6), so a *grown* `work/<domain>/
+#: knowledge` folder must ship that schema too, not a free-form stub. The
+#: starter's own config is the single source of truth — a grown knowledge
+#: folder and a shipped one can never drift apart.
+KNOWLEDGE_DIRNAME = "knowledge"
+KNOWLEDGE_CONFIG = (STARTER / "work" / "creative" / "knowledge"
+                    / ".vault" / "config.yaml")
+
 
 def _copy_if_missing(src: Path, dst: Path) -> None:
     """Copy a config file only when the target does not exist.
@@ -1569,10 +1578,30 @@ def _append_agent_grant(roles_path: Path, owner: str, domain: str,
                                dry_run=dry_run, label=domain)
 
 
+def _knowledge_config_text() -> str:
+    """The KNOWLEDGE schema (§3.3/§3.6) — identical in every domain.
+
+    Read from the starter rather than restated here: the shipped examples and
+    the growth path then produce byte-identical files, which is the whole
+    point of the schema being shared.
+    """
+    return KNOWLEDGE_CONFIG.read_text(encoding="utf-8")
+
+
 def _domain_config_stub(domain: str) -> str:
     """Minimal honest config for a new domain: extends the root schema with
     no vocabulary of its own. The manager/owner evolves fields afterwards
-    via obsidian_edit_config / scaffold (mechanical, tool-mediated)."""
+    via obsidian_edit_config / scaffold (mechanical, tool-mediated).
+
+    Exception: a `work/<domain>/knowledge` subdomain is never a free-form
+    domain — it carries the shared KNOWLEDGE schema, the same text the
+    standard preset ships for `creative/knowledge` and `coding/knowledge`.
+    A stub there would silently drop `type: knowledge`, `source`,
+    `retrieved` and `confidence` from that domain's knowledge notes.
+    """
+    parts = [p for p in domain.strip("/").split("/") if p]
+    if len(parts) > 1 and parts[-1] == KNOWLEDGE_DIRNAME:
+        return _knowledge_config_text()
     return (
         f"# work/{domain} — domain config (growth protocol)\n"
         "# Extends the root schema via union. Declare what this domain adds\n"

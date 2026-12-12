@@ -215,6 +215,47 @@ def test_role_bind_subdomain_flow(tmp_path):
     assert owner_of(globs, "work/recipes/knowledge/k.md") == "researcher"
 
 
+def test_bind_knowledge_subdomain_ships_knowledge_schema(tmp_path):
+    """A grown `*/knowledge` folder carries the KNOWLEDGE schema, not a stub.
+
+    Regression: the growth path wrote the generic domain stub, so a domain
+    added after install got a knowledge folder without `type: knowledge`,
+    `source`, `retrieved` or `confidence` — while `creative` and `coding`
+    shipped them. The KNOWLEDGE schema is identical in every domain (the
+    §3.3/§3.6 inheritance case), growth included.
+    """
+    hermes, vault = _scratch(tmp_path)
+    _bound_contributor(hermes, vault, "researcher")
+
+    installer.role_bind(hermes, vault, "researcher",
+                        domain="recipes/knowledge")
+
+    cfg = (vault / "work" / "recipes" / "knowledge" / ".vault"
+           / "config.yaml")
+    text = cfg.read_text(encoding="utf-8")
+    assert "growth protocol" not in text            # not the domain stub
+    assert text == installer.KNOWLEDGE_CONFIG.read_text(encoding="utf-8")
+
+    # ...and it resolves to the knowledge schema, not the root vocabulary.
+    from vault.config import resolve_config
+    resolved = resolve_config(vault, cfg.parent.parent)
+    assert resolved.allowed_values("type") == ["knowledge"]
+    assert {"source", "retrieved"} <= set(resolved.required_fields)
+
+
+def test_bind_plain_domain_still_ships_the_stub(tmp_path):
+    """Only `*/knowledge` is special — a domain keeps its honest stub."""
+    hermes, vault = _scratch(tmp_path)
+    _bound_contributor(hermes, vault, "creative")
+
+    installer.role_bind(hermes, vault, "creative", domain="recipes")
+
+    text = (vault / "work" / "recipes" / ".vault"
+            / "config.yaml").read_text(encoding="utf-8")
+    assert "domain config (growth protocol)" in text
+    assert "allowed_only" not in text
+
+
 def test_role_bind_refuses_content_as_subdomain(tmp_path):
     """N-1: same owner as the parent ⇒ content, not a subdomain."""
     hermes, vault = _scratch(tmp_path)

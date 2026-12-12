@@ -55,6 +55,13 @@ minimal stub) when missing, and appends the owner's grant block to
 on the domain and the shared `work/*/knowledge/**`. On an
 already-scaffolded tree it grants only.
 
+A `*/knowledge` subdomain is the exception: it never gets the stub — the
+KNOWLEDGE schema is identical in every domain (the inheritance proving
+case), so the bind copies the same config the standard preset ships for
+`creative/knowledge` and `coding/knowledge`. A stub there would silently
+drop `type: knowledge`, `source`, `retrieved` and `confidence` from that
+domain's knowledge notes.
+
 `--domain` takes a path, so a **subdomain** binds too
 (`--domain creative/knowledge`): a folder owned by another agent inside
 a domain, one level deep. Refusals: a profile that already owns the

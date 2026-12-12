@@ -55,7 +55,8 @@ def main() -> int:
                          "exclusive with --domain and --manager)")
     ap.add_argument("--config", metavar="FILE",
                     help="(bind --domain/--system) prepared .vault/config.yaml "
-                         "(default: minimal stub)")
+                         "(default: the shared KNOWLEDGE schema for a "
+                         "*/knowledge subdomain, else a minimal stub)")
     ap.add_argument("--soul", metavar="FILE", dest="soul_file",
                     help="(bind) identity prose file (manager-drafted, "
                          "user-confirmed) written as the profile SOUL's "
