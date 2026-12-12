@@ -240,6 +240,10 @@ def test_bind_knowledge_subdomain_ships_knowledge_schema(tmp_path):
     from vault.config import resolve_config
     resolved = resolve_config(vault, cfg.parent.parent)
     assert resolved.allowed_values("type") == ["knowledge"]
+    # confidence is the schema's only allowed-but-not-required field: the
+    # value list is enforced, an omitted field is not an error.
+    assert resolved.allowed_values("confidence") == ["high", "medium", "low"]
+    assert "confidence" not in resolved.required_fields
     assert {"source", "retrieved"} <= set(resolved.required_fields)
 
 
