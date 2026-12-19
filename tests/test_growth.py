@@ -382,7 +382,7 @@ def test_bind_new_profile_installs_overlay_and_soul(tmp_path):
     installer.role_bind(hermes, vault, "creative", new=True)
 
     target = profile / "skills" / "note-taking" / "obsidian-vault"
-    assert (target / "SKILL.md").is_symlink()
+    assert (target / "SKILL.md").is_file()
     soul_text = (profile / "SOUL.md").read_text(encoding="utf-8")
     assert "## Vault" in soul_text
     assert "### Convention maintenance" in soul_text
@@ -396,7 +396,7 @@ def test_bind_existing_profile_without_new(tmp_path):
     profile = _profile_dir(hermes, "bob")
     installer.role_bind(hermes, vault, "bob")     # no --new
     assert (profile / "skills" / "note-taking" / "obsidian-vault"
-            / "SKILL.md").is_symlink()
+            / "SKILL.md").is_file()
 
 
 def test_bind_requires_profile_or_new(tmp_path):
@@ -612,8 +612,8 @@ def test_bind_manager_on_contributor_becomes_combined(tmp_path):
 
     installer.role_bind(hermes, vault, "creative", manager_role=True)
     skills = profile / "skills" / "note-taking"
-    assert (skills / "obsidian-vault" / "SKILL.md").is_symlink()
-    assert (skills / "obsidian-vault-management" / "SKILL.md").is_symlink()
+    assert (skills / "obsidian-vault" / "SKILL.md").is_file()
+    assert (skills / "obsidian-vault-management" / "SKILL.md").is_file()
     soul_text = (profile / "SOUL.md").read_text(encoding="utf-8")
     assert "Dual role" in soul_text                     # combined variant
     registry = load_roles(vault)
@@ -823,7 +823,7 @@ def test_unbind_full_revokes_and_cleans(tmp_path):
     assert not registry.allows("creative", "create", "work/recipes/a.md")
     assert installer.SOUL_ANCHOR not in soul.read_text(encoding="utf-8")
     assert not (profile / "skills" / "note-taking" / "obsidian-vault"
-                / "SKILL.md").is_symlink()
+                / "SKILL.md").exists()
     assert not (profile / "skills" / "note-taking").exists()
     env_text = env.read_text(encoding="utf-8")
     assert "OBSIDIAN_VAULT_PATH" not in env_text
@@ -939,8 +939,8 @@ def test_transfer_manager_handoff_combined(tmp_path):
                                       ).read_text(encoding="utf-8")
     # creative: combined surface; old manager: fully unbound
     skills = profile / "skills" / "note-taking"
-    assert (skills / "obsidian-vault" / "SKILL.md").is_symlink()
-    assert (skills / "obsidian-vault-management" / "SKILL.md").is_symlink()
+    assert (skills / "obsidian-vault" / "SKILL.md").is_file()
+    assert (skills / "obsidian-vault-management" / "SKILL.md").is_file()
     assert "Dual role" in (profile / "SOUL.md").read_text(encoding="utf-8")
     old_home = installer.profile_home(hermes, "vault-manager")
     assert installer.SOUL_ANCHOR not in (old_home / "SOUL.md").read_text(
@@ -963,9 +963,9 @@ def test_transfer_manager_handoff_demotes_source_to_contributor(tmp_path):
     assert not registry.allows("bob", "edit_meta", "system/x.md")
     assert registry.allows("bob", "create", "work/recipes/a.md")
     assert registry.allows("carol", "edit_meta", "system/x.md")
-    # bob: back to contributor surface (manager skill symlinks removed)
+    # bob: back to contributor surface (manager skill copy removed)
     skills = profile / "skills" / "note-taking"
-    assert (skills / "obsidian-vault" / "SKILL.md").is_symlink()
+    assert (skills / "obsidian-vault" / "SKILL.md").is_file()
     assert not (skills / "obsidian-vault-management" / "SKILL.md").exists()
     soul_text = (profile / "SOUL.md").read_text(encoding="utf-8")
     assert "### Convention maintenance" in soul_text   # contributor block

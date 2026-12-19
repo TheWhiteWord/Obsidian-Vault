@@ -413,48 +413,51 @@ def _soul_has_identity(soul_path: Path) -> bool:
 
 # --- composition (pure) ---------------------------------------------------
 
-def _identical_dir(a: Path, b: Path) -> bool:
-    """True when every file under ``a`` matches ``b`` (a stale copy of b)."""
+def _same_tree(a: Path, b: Path) -> bool:
+    """True when ``a`` and ``b`` hold identical file trees (path + bytes)."""
+    def snapshot(root: Path) -> list[tuple[Path, bytes]]:
+        try:
+            return sorted(
+                (p.relative_to(root), p.read_bytes())
+                for p in root.rglob("*") if p.is_file()
+            )
+        except OSError:
+            return []
+    return snapshot(a) == snapshot(b)
+
+
+def _stale_surface(target: Path) -> bool:
+    """True when ``target`` holds a symlink anywhere inside.
+
+    A symlinked surface is always stale — the engine's path check resolves
+    symlinks out of the profile's skills dir — and is replaced by a fresh
+    copy, whatever the rest of the tree looks like.
+    """
     try:
-        a_files = sorted(p.relative_to(a) for p in a.rglob("*") if p.is_file())
+        return any(p.is_symlink() for p in target.rglob("*"))
     except OSError:
         return False
-    if not a_files:
-        return False
-    for rel in a_files:
-        try:
-            if (b / rel).read_bytes() != (a / rel).read_bytes():
-                return False
-        except OSError:
-            return False
-    return True
 
 
-def _ensure_symlink(link: Path, target: Path) -> None:
-    """Make ``link`` a symlink to ``target`` unless it already is one.
+def _install_copy(target: Path, bundle: Path) -> None:
+    """Make ``target`` a real copy of ``bundle``.
 
-    A real file/dir at ``link`` is replaced only when its content is
-    identical to ``target``'s — i.e. a stale copy from a pre-P5a install.
-    A *modified* real dir is a deliberate copy-on-write escape hatch
-    and is left alone. SKILL.md is engine-owned:
-    any real file there is a stale composed variant and is always replaced.
+    A symlink — or a tree holding one — is stale and replaced by a fresh
+    copy, as is a content-identical real dir. A *modified* real dir with
+    no symlinks is a deliberate local edit (copy-on-write escape hatch)
+    and is left alone.
     """
-    if link.is_symlink():
-        if link.resolve() == target.resolve():
-            return
-        link.unlink()
-    elif link.exists():
-        if target.is_dir():
-            if not _identical_dir(link, target):
-                return  # copy-on-write — leave the real dir alone
-            shutil.rmtree(link)
+    if target.is_symlink():
+        target.unlink()
+    elif target.is_dir():
+        if _stale_surface(target) or _same_tree(target, bundle):
+            shutil.rmtree(target)
         else:
-            if link.is_dir():
-                shutil.rmtree(link)
-            else:
-                link.unlink()
-    link.parent.mkdir(parents=True, exist_ok=True)
-    link.symlink_to(target, target_is_directory=target.is_dir())
+            return  # local edits — escape hatch
+    elif target.exists():
+        target.unlink()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(bundle, target)
 
 
 def profile_home(hermes_home: Path, name: str) -> Path:
@@ -488,29 +491,23 @@ def install_skills(profile_skills: Path, role: str) -> list[Path]:
     A contributor gets `note-taking/obsidian-vault`, a manager gets
     `note-taking/obsidian-vault-management`, a one-profile setup gets both
     (2026-08-05 skill split). `SKILL.md`, `references/` and `templates/`
-    become symlinks to each bundle — the immutable base, update-
-    Role alignment is symmetric at the skill level: a skill the role no
-    longer holds loses its bundle-derived surface (the symlinks). Real
-    content — copy-on-write customisations — is preserved (the survival
-    guarantee).
+    are installed as real copies of each bundle — symlinks are not usable:
+    the engine's path check resolves them out of the profile's skills dir
+    ("Path escapes allowed directory").
 
-    A profile that deliberately edited a reference or template (broke the
-    symlink into a real dir, copy-on-write) is
-    preserved; only content-identical stale copies from a pre-P5a install
-    are replaced by symlinks. `SKILL.md` is engine-owned: any real file
-    there is a stale composed variant and is always replaced.
+    Role alignment is symmetric at the skill level: a skill the role no
+    longer holds loses its bundle-derived surface. Real content —
+    copy-on-write customisations — is preserved (the survival guarantee):
+    a profile that deliberately edited a copy keeps it; only symlinks and
+    content-identical stale copies are replaced.
     """
     if role not in ROLE_SKILLS:
         raise ValueError(f"unknown role: {role!r} (contributor|manager|combined)")
     wanted = ROLE_SKILLS[role]
     targets: list[Path] = []
     for name in wanted:
-        bundle = SKILL_BUNDLES[name]
         target = profile_skills / "note-taking" / name
-        target.mkdir(parents=True, exist_ok=True)
-        _ensure_symlink(target / "SKILL.md", bundle / "SKILL.md")
-        for sub in ("references", "templates"):
-            _ensure_symlink(target / sub, bundle / sub)
+        _install_copy(target, SKILL_BUNDLES[name])
         targets.append(target)
 
     skills_root = profile_skills / "note-taking"
@@ -518,10 +515,15 @@ def install_skills(profile_skills: Path, role: str) -> list[Path]:
         for existing in sorted(skills_root.glob("obsidian-vault*")):
             if existing.name in wanted:
                 continue
-            for sub in ("SKILL.md", "references", "templates"):
-                link = existing / sub
-                if link.is_symlink():
-                    link.unlink()
+            if existing.is_symlink() or _stale_surface(existing):
+                if existing.is_dir():
+                    shutil.rmtree(existing)
+                else:
+                    existing.unlink()
+            elif existing.is_dir():
+                bundle = SKILL_BUNDLES.get(existing.name)
+                if bundle is not None and _same_tree(existing, bundle):
+                    shutil.rmtree(existing)
     return targets
 
 
@@ -1934,23 +1936,20 @@ def remove_soul_sections(soul_path: Path) -> bool:
 def uninstall_skills(profile_skills: Path, vault_root: Path) -> None:
     """Remove a profile's vault skill overlay + this vault's conventions file.
 
-    Symlink surfaces (SKILL.md, references/, templates/) are unlinked for
-    both role skills; real copy-on-write content is preserved; empty dirs
-    are pruned up the chain. (The vault's conventions file is in-tree
-    since P7 — never a profile artifact.)
+    Bundle-derived surfaces are removed for both role skills: a symlink, or
+    a real copy identical to the bundle. Real copy-on-write content is
+    preserved; empty dirs are pruned up the chain. (The vault's
+    conventions file is in-tree since P7 — never a profile artifact.)
     """
     # conventions moved in-tree (P7) — the vault's .vault/conventions.md is
     # the vault's, never unlinked with a profile
     for name in ("obsidian-vault", "obsidian-vault-management"):
         target = profile_skills / "note-taking" / name
-        if not target.is_dir():
-            continue
-        for sub in ("SKILL.md", "references", "templates"):
-            link = target / sub
-            if link.is_symlink():
-                link.unlink()
-        if not any(target.iterdir()):
-            target.rmdir()
+        if target.is_symlink():
+            target.unlink()
+        elif target.is_dir():
+            if _stale_surface(target) or _same_tree(target, SKILL_BUNDLES[name]):
+                shutil.rmtree(target)
     root = profile_skills / "note-taking"
     if root.is_dir() and not any(root.iterdir()):
         root.rmdir()

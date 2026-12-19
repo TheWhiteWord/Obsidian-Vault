@@ -49,25 +49,25 @@ def test_manager_bundle_skill():
 
 # --- install_skill (P5a overlay) -------------------------------------------
 
-def test_install_skills_symlinks_base(tmp_path):
-    """Each role's skill dir symlinks to its own bundle (the split)."""
+def test_install_skills_copies_base(tmp_path):
+    """Each role's skill dir is a real copy of its own bundle (the split)."""
     targets = installer.install_skills(tmp_path, role="contributor")
     assert len(targets) == 1
     contrib = targets[0]
     assert contrib == tmp_path / "note-taking" / "obsidian-vault"
-    assert contrib.joinpath("SKILL.md").is_symlink()
-    assert contrib.joinpath("SKILL.md").resolve() == (BUNDLED / "SKILL.md").resolve()
+    skill_md = contrib.joinpath("SKILL.md")
+    assert skill_md.is_file() and not skill_md.is_symlink()
+    assert skill_md.read_bytes() == (BUNDLED / "SKILL.md").read_bytes()
     for sub in ("references", "templates"):
-        link = contrib / sub
-        assert link.is_symlink()
-        assert link.resolve() == (BUNDLED / sub).resolve()
+        d = contrib / sub
+        assert d.is_dir() and not d.is_symlink()
 
     mgr_targets = installer.install_skills(tmp_path / "mgr", role="manager")
     assert len(mgr_targets) == 1
     mgr = mgr_targets[0]
     assert mgr == tmp_path / "mgr" / "note-taking" / "obsidian-vault-management"
-    assert mgr.joinpath("SKILL.md").resolve() == \
-        (installer.MANAGER_SKILL / "SKILL.md").resolve()
+    assert mgr.joinpath("SKILL.md").read_bytes() == \
+        (installer.MANAGER_SKILL / "SKILL.md").read_bytes()
 
 
 def test_install_skills_combined_installs_both(tmp_path):
@@ -76,7 +76,7 @@ def test_install_skills_combined_installs_both(tmp_path):
     assert sorted(t.name for t in targets) == \
         ["obsidian-vault", "obsidian-vault-management"]
     for t in targets:
-        assert t.joinpath("SKILL.md").is_symlink()
+        assert t.joinpath("SKILL.md").is_file()
 
 
 def test_install_skills_no_conventions_dir(tmp_path):
@@ -106,16 +106,30 @@ def _pre_p5a_install(tmp_path: Path) -> Path:
     return target
 
 
-def test_stale_copy_replaced_by_symlink(tmp_path):
-    """A content-identical pre-P5a copy is replaced by symlinks; conventions/
-    survives as a real dir."""
+def test_stale_copy_replaced_by_fresh_copy(tmp_path):
+    """A content-identical pre-P5a copy is replaced by a fresh real copy."""
     _pre_p5a_install(tmp_path)
     installer.install_skills(tmp_path, role="contributor")
     target = tmp_path / "note-taking" / "obsidian-vault"
-    assert target.joinpath("SKILL.md").is_symlink()
-    assert (target / "references").is_symlink()
-    assert (target / "templates").is_symlink()
-    assert not (target / "conventions").is_symlink()
+    assert target.joinpath("SKILL.md").is_file()
+    for sub in ("references", "templates"):
+        d = target / sub
+        assert d.is_dir() and not d.is_symlink()
+    assert installer._same_tree(target, BUNDLED)
+
+
+def test_symlinked_surface_replaced_even_when_tree_looks_modified(tmp_path):
+    """A legacy symlinked surface is stale even though rglob does not descend
+    into symlinked dirs — the copy check must not mistake it for a local
+    edit. The engine resolves symlinks out of the profile's skills dir."""
+    target = tmp_path / "note-taking" / "obsidian-vault"
+    target.mkdir(parents=True)
+    (target / "SKILL.md").symlink_to(BUNDLED / "SKILL.md")
+    (target / "references").symlink_to(BUNDLED / "references", target_is_directory=True)
+    installer.install_skills(tmp_path, role="contributor")
+    assert not target.joinpath("SKILL.md").is_symlink()
+    assert target.joinpath("SKILL.md").is_file()
+    assert installer._same_tree(target, BUNDLED)
 
 
 def test_cow_reference_dir_preserved(tmp_path):
@@ -134,18 +148,18 @@ def test_install_skills_role_alignment_drops_other_skill(tmp_path):
     surface; the manager skill appears (2026-08-05 skill-level alignment)."""
     installer.install_skills(tmp_path, role="contributor")
     contrib = tmp_path / "note-taking" / "obsidian-vault"
-    assert contrib.joinpath("SKILL.md").is_symlink()
+    assert contrib.joinpath("SKILL.md").is_file()
 
     installer.install_skills(tmp_path, role="manager")
     assert not contrib.joinpath("SKILL.md").exists()  # surface removed
     mgr = tmp_path / "note-taking" / "obsidian-vault-management"
-    assert mgr.joinpath("SKILL.md").is_symlink()
+    assert mgr.joinpath("SKILL.md").is_file()
 
 
 def test_install_skills_alignment_preserves_cow_dir(tmp_path):
     """Role alignment never deletes user content: a real copy-on-write dir in
     the contributor skill's surface survives a manager transition (the
-    survival guarantee — alignment only unlinks symlink surfaces)."""
+    survival guarantee — alignment only removes identical copies)."""
     installer.install_skills(tmp_path, role="contributor")
     cow = tmp_path / "note-taking" / "obsidian-vault" / "custom"
     cow.mkdir(parents=True)

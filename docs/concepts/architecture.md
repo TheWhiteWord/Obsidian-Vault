@@ -120,10 +120,10 @@ mechanical logic. The core is never duplicated.
   (writing loop, formatting, tool routing).
 - `skills/note-taking/obsidian-vault-management` — the **manager**
   skill (sweep, triage, growth).
-- The installer overlays them per profile as symlinked bundles
-  (update-propagating); a copy-on-write break of a symlink is the rare,
-  deliberate escape hatch for a profile that must customise a
-  reference.
+- The installer overlays them per profile as real copies of the bundles
+  (refreshed by re-running the installer); a deliberate edit of a copy is
+  the rare escape hatch for a profile that must customise a reference —
+  the installer never overwrites modified content.
 - `souls/*.md` — identity prose templates (`manager`, `system-owner`,
   `creative`, `researcher`, `dev`) that the installer writes ahead of
   the managed `## Vault` block in a profile's SOUL.md. Prose-only, so

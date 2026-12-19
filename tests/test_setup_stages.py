@@ -290,11 +290,11 @@ class TestRunSetup:
         # (P7) — no `conventions/` dir is created in the skill surface
         default_contrib = (scratch_home / "skills" / "note-taking"
                            / "obsidian-vault")
-        assert default_contrib.joinpath("SKILL.md").is_symlink()
+        assert default_contrib.joinpath("SKILL.md").is_file()
         assert not (default_contrib / "conventions").exists()
         default_mgr = (scratch_home / "skills" / "note-taking"
                        / "obsidian-vault-management")
-        assert default_mgr.joinpath("SKILL.md").is_symlink()
+        assert default_mgr.joinpath("SKILL.md").is_file()
         # grants unioned: default holds system + creative + coding globs
         import yaml
         parsed = yaml.safe_load(
