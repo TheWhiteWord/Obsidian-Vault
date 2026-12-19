@@ -456,13 +456,14 @@ def profile_home(hermes_home: Path, name: str) -> Path:
 
 
 #: Role → skill bundles (2026-08-05 skill split). The role owns which skills
-#: a profile holds: a contributor gets the authoring skill, a manager gets the
-#: management skill, a one-profile setup (combined) gets both. Conventions
-#: moved in-tree (P7): the vault's conventions live at `.vault/conventions.md`
-#: (`ensure_root_conventions`) — the skill surface carries no conventions dir.
+#: a profile holds: a contributor gets the authoring skill; the manager (and
+#: the one-profile combined setup) gets both — it sweeps AND authors.
+#: Conventions moved in-tree (P7): the vault's conventions live at
+#: `.vault/conventions.md` (`ensure_root_conventions`) — the skill surface
+#: carries no conventions dir.
 ROLE_SKILLS = {
     "contributor": ["obsidian-vault"],
-    "manager": ["obsidian-vault-management"],
+    "manager": ["obsidian-vault", "obsidian-vault-management"],
     "combined": ["obsidian-vault", "obsidian-vault-management"],
 }
 SKILL_BUNDLES = {
@@ -474,9 +475,10 @@ SKILL_BUNDLES = {
 def install_skills(profile_skills: Path, role: str) -> list[Path]:
     """Overlay the role's skill bundle(s) into a profile's skills area.
 
-    A contributor gets `note-taking/obsidian-vault`, a manager gets
-    `note-taking/obsidian-vault-management`, a one-profile setup gets both
-    (2026-08-05 skill split). `SKILL.md`, `references/` and `templates/`
+    A contributor gets `note-taking/obsidian-vault`; the manager (and the
+    one-profile combined setup) holds both `note-taking/obsidian-vault` and
+    `note-taking/obsidian-vault-management` (2026-08-05 skill split).
+    `SKILL.md`, `references/` and `templates/`
     are installed as real copies of each bundle — symlinks are not usable:
     the engine's path check resolves them out of the profile's skills dir
     ("Path escapes allowed directory").

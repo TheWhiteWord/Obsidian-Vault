@@ -63,11 +63,14 @@ def test_install_skills_copies_base(tmp_path):
         assert d.is_dir() and not d.is_symlink()
 
     mgr_targets = installer.install_skills(tmp_path / "mgr", role="manager")
-    assert len(mgr_targets) == 1
-    mgr = mgr_targets[0]
-    assert mgr == tmp_path / "mgr" / "note-taking" / "obsidian-vault-management"
+    assert sorted(t.name for t in mgr_targets) == \
+        ["obsidian-vault", "obsidian-vault-management"]
+    mgr = tmp_path / "mgr" / "note-taking" / "obsidian-vault-management"
     assert mgr.joinpath("SKILL.md").read_bytes() == \
         (installer.MANAGER_SKILL / "SKILL.md").read_bytes()
+    mgr_contrib = tmp_path / "mgr" / "note-taking" / "obsidian-vault"
+    assert mgr_contrib.joinpath("SKILL.md").read_bytes() == \
+        (BUNDLED / "SKILL.md").read_bytes()
 
 
 def test_install_skills_combined_installs_both(tmp_path):
@@ -85,8 +88,8 @@ def test_install_skills_no_conventions_dir(tmp_path):
     contrib = installer.install_skills(tmp_path, role="contributor")[0]
     assert not (contrib / "conventions").exists()
 
-    mgr = installer.install_skills(tmp_path / "mgr", role="manager")[0]
-    assert not (mgr / "conventions").exists()
+    for t in installer.install_skills(tmp_path / "mgr", role="manager"):
+        assert not (t / "conventions").exists()
 
     both = installer.install_skills(tmp_path / "both", role="combined")
     for t in both:
@@ -130,16 +133,17 @@ def test_cow_reference_dir_preserved(tmp_path):
 
 
 def test_install_skills_role_alignment_drops_other_skill(tmp_path):
-    """A contributor promoted to manager loses the contributor skill's
-    surface; the manager skill appears (2026-08-05 skill-level alignment)."""
-    installer.install_skills(tmp_path, role="contributor")
-    contrib = tmp_path / "note-taking" / "obsidian-vault"
-    assert contrib.joinpath("SKILL.md").is_file()
-
+    """Role alignment removes surfaces the new role does not hold: a manager
+    demoted to contributor loses the management skill. The authoring skill is
+    held by both roles, so it survives."""
     installer.install_skills(tmp_path, role="manager")
-    assert not contrib.joinpath("SKILL.md").exists()  # surface removed
     mgr = tmp_path / "note-taking" / "obsidian-vault-management"
     assert mgr.joinpath("SKILL.md").is_file()
+
+    installer.install_skills(tmp_path, role="contributor")
+    assert not mgr.joinpath("SKILL.md").exists()  # surface removed
+    contrib = tmp_path / "note-taking" / "obsidian-vault"
+    assert contrib.joinpath("SKILL.md").is_file()  # kept by both roles
 
 
 def test_install_skills_alignment_preserves_cow_dir(tmp_path):

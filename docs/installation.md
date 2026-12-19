@@ -67,9 +67,10 @@ filesystem decision.
 ## What every bound profile gets
 
 - the **skill overlay** — `SKILL.md`, `references/`, `templates/`
-  copied from the plugin's bundled skill (contributor, manager, or
-  both for a combined profile); the next installer run refreshes them,
-  unless a copy was deliberately edited (then it is kept);
+  copied from the plugin's bundled skills (the contributor gets the
+  authoring skill; the manager gets both authoring and management);
+  the next installer run refreshes them, unless a copy was deliberately
+  edited (then it is kept);
 - **role-aware SOUL.md sections** — the managed `## Vault` block (plus
   the `## Inter-agent awareness` section), written by the installer;
   full identity prose for profiles it creates with a role template
