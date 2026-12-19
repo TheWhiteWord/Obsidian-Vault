@@ -118,20 +118,6 @@ def test_stale_copy_replaced_by_fresh_copy(tmp_path):
     assert installer._same_tree(target, BUNDLED)
 
 
-def test_symlinked_surface_replaced_even_when_tree_looks_modified(tmp_path):
-    """A legacy symlinked surface is stale even though rglob does not descend
-    into symlinked dirs — the copy check must not mistake it for a local
-    edit. The engine resolves symlinks out of the profile's skills dir."""
-    target = tmp_path / "note-taking" / "obsidian-vault"
-    target.mkdir(parents=True)
-    (target / "SKILL.md").symlink_to(BUNDLED / "SKILL.md")
-    (target / "references").symlink_to(BUNDLED / "references", target_is_directory=True)
-    installer.install_skills(tmp_path, role="contributor")
-    assert not target.joinpath("SKILL.md").is_symlink()
-    assert target.joinpath("SKILL.md").is_file()
-    assert installer._same_tree(target, BUNDLED)
-
-
 def test_cow_reference_dir_preserved(tmp_path):
     """A modified real references/ dir is the copy-on-write escape hatch
     — the installer leaves it alone."""

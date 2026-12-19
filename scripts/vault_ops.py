@@ -426,31 +426,17 @@ def _same_tree(a: Path, b: Path) -> bool:
     return snapshot(a) == snapshot(b)
 
 
-def _stale_surface(target: Path) -> bool:
-    """True when ``target`` holds a symlink anywhere inside.
-
-    A symlinked surface is always stale — the engine's path check resolves
-    symlinks out of the profile's skills dir — and is replaced by a fresh
-    copy, whatever the rest of the tree looks like.
-    """
-    try:
-        return any(p.is_symlink() for p in target.rglob("*"))
-    except OSError:
-        return False
-
-
 def _install_copy(target: Path, bundle: Path) -> None:
     """Make ``target`` a real copy of ``bundle``.
 
-    A symlink — or a tree holding one — is stale and replaced by a fresh
-    copy, as is a content-identical real dir. A *modified* real dir with
-    no symlinks is a deliberate local edit (copy-on-write escape hatch)
-    and is left alone.
+    A symlink or a content-identical real dir is stale and replaced by a
+    fresh copy. A *modified* real dir is a deliberate local edit
+    (copy-on-write escape hatch) and is left alone.
     """
     if target.is_symlink():
         target.unlink()
     elif target.is_dir():
-        if _stale_surface(target) or _same_tree(target, bundle):
+        if _same_tree(target, bundle):
             shutil.rmtree(target)
         else:
             return  # local edits — escape hatch
@@ -515,11 +501,8 @@ def install_skills(profile_skills: Path, role: str) -> list[Path]:
         for existing in sorted(skills_root.glob("obsidian-vault*")):
             if existing.name in wanted:
                 continue
-            if existing.is_symlink() or _stale_surface(existing):
-                if existing.is_dir():
-                    shutil.rmtree(existing)
-                else:
-                    existing.unlink()
+            if existing.is_symlink():
+                existing.unlink()
             elif existing.is_dir():
                 bundle = SKILL_BUNDLES.get(existing.name)
                 if bundle is not None and _same_tree(existing, bundle):
@@ -1948,7 +1931,7 @@ def uninstall_skills(profile_skills: Path, vault_root: Path) -> None:
         if target.is_symlink():
             target.unlink()
         elif target.is_dir():
-            if _stale_surface(target) or _same_tree(target, SKILL_BUNDLES[name]):
+            if _same_tree(target, SKILL_BUNDLES[name]):
                 shutil.rmtree(target)
     root = profile_skills / "note-taking"
     if root.is_dir() and not any(root.iterdir()):
