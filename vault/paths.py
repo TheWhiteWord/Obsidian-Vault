@@ -11,6 +11,8 @@ import os
 from pathlib import Path
 from typing import Optional
 
+from .secrets import profile_env
+
 ENV_VAR = "OBSIDIAN_VAULT_PATH"
 
 
@@ -25,7 +27,7 @@ def resolve_vault_root(explicit: Optional[str] = None) -> Path:
     returning ``None`` — a missing vault is a configuration fault, and callers
     should not have to invent their own error text.
     """
-    raw = (explicit or os.environ.get(ENV_VAR, "")).strip()
+    raw = (explicit or profile_env(ENV_VAR)).strip()
     if not raw:
         raise VaultPathError(
             f"no vault root: set {ENV_VAR} in $HERMES_HOME/.env "

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import sys
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
@@ -31,9 +30,11 @@ DEFAULT_AGENT = "default"
 
 
 def _resolve_agent(args: Dict[str, Any]) -> str:
+    from vault.secrets import profile_env
+
     return (
         args.get("agent")
-        or os.environ.get(AGENT_ENV_VAR, "").strip()
+        or profile_env(AGENT_ENV_VAR)
         or DEFAULT_AGENT
     )
 
